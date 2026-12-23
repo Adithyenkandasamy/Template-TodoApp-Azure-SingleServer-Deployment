@@ -124,7 +124,7 @@ jobs:
           VM_USER: ${{ secrets.AZURE_VM_USERNAME }}
         run: |
           ssh -i ~/.ssh/id_deploy "${VM_USER}@${VM_HOST}" \
-            "mkdir -p ${REMOTE_APP_DIR}/nginx"
+            "sudo mkdir -p ${REMOTE_APP_DIR}/nginx && sudo chown -R ${VM_USER}:${VM_USER} ${REMOTE_APP_DIR}"
           scp -i ~/.ssh/id_deploy \
             "${APP_DIR}/docker-compose.prod.yml" \
             "${VM_USER}@${VM_HOST}:${REMOTE_APP_DIR}/docker-compose.prod.yml"
