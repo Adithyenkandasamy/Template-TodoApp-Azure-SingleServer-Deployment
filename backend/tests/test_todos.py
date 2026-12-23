@@ -112,3 +112,46 @@ def test_update_complete_delete_not_found_and_blank_update(client: TestClient) -
     created = client.post("/api/todos", json={"title": "Valid"}).json()
     assert client.put(f"/api/todos/{created['id']}", json={"title": "   "}).status_code == 422
 
+
+def test_full_todo_application_workflow(client: TestClient) -> None:
+    """End-to-end smoke test verifying the entire Todo application works together."""
+    # 1. App is healthy and starts empty
+    assert client.get("/health").status_code == 200
+    initial = client.get("/api/todos").json()
+    assert initial == {"items": [], "total": 0, "completed": 0, "pending": 0}
+
+    # 2. Create two todos
+    first = client.post(
+        "/api/todos",
+        json={"title": "Provision Azure VM", "description": "Ubuntu 24.04 with Docker"},
+    ).json()
+    second = client.post(
+        "/api/todos",
+        json={"title": "Configure GitHub Secrets"},
+    ).json()
+
+    # 3. Verify counts and detail view
+    listed = client.get("/api/todos").json()
+    assert listed["total"] == 2
+    assert listed["pending"] == 2
+    assert listed["completed"] == 0
+    assert client.get(f"/api/todos/{first['id']}").json()["title"] == "Provision Azure VM"
+
+    # 4. Complete one, update the other, and verify filters
+    client.patch(f"/api/todos/{first['id']}/complete")
+    client.put(f"/api/todos/{second['id']}", json={"title": "Add all 10 GitHub Secrets"})
+
+    after_update = client.get("/api/todos").json()
+    assert after_update["total"] == 2
+    assert after_update["completed"] == 1
+    assert after_update["pending"] == 1
+    assert client.get("/api/todos?status=completed").json()["items"][0]["id"] == first["id"]
+    assert client.get("/api/todos?status=pending").json()["items"][0]["title"] == "Add all 10 GitHub Secrets"
+
+    # 5. Delete both and confirm empty state returns
+    assert client.delete(f"/api/todos/{first['id']}").status_code == 204
+    assert client.delete(f"/api/todos/{second['id']}").status_code == 204
+    final = client.get("/api/todos").json()
+    assert final == {"items": [], "total": 0, "completed": 0, "pending": 0}
+
+
