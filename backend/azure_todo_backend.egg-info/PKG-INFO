@@ -1,0 +1,17 @@
+Metadata-Version: 2.4
+Name: azure-todo-backend
+Version: 1.0.0
+Summary: FastAPI backend for the Azure Todo Application
+Requires-Python: <3.14,>=3.12
+Requires-Dist: fastapi==0.115.6
+Requires-Dist: uvicorn[standard]==0.34.0
+Requires-Dist: sqlalchemy==2.0.36
+Requires-Dist: alembic==1.14.0
+Requires-Dist: psycopg[binary]==3.2.3
+Requires-Dist: pydantic==2.10.4
+Requires-Dist: pydantic-settings==2.7.0
+Requires-Dist: python-dotenv==1.0.1
+Provides-Extra: dev
+Requires-Dist: pytest==8.3.4; extra == "dev"
+Requires-Dist: pytest-cov==6.0.0; extra == "dev"
+Requires-Dist: httpx==0.28.1; extra == "dev"
