@@ -177,31 +177,51 @@ jobs:
           set -euo pipefail
           cd "${REMOTE_APP_DIR}"
 
+          # Install Docker Engine + Compose plugin if missing on the VM
+          if ! command -v docker >/dev/null 2>&1; then
+            echo "Docker not found on VM. Installing Docker Engine and Compose plugin..."
+            sudo apt-get update -y
+            sudo apt-get install -y ca-certificates curl
+            sudo install -m 0755 -d /etc/apt/keyrings
+            sudo curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
+            sudo chmod a+r /etc/apt/keyrings/docker.asc
+            echo "deb [arch=\$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu \$(. /etc/os-release && echo "\$VERSION_CODENAME") stable" | sudo tee /etc/apt/sources.list.d/docker.list >/dev/null
+            sudo apt-get update -y
+            sudo apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+            sudo usermod -aG docker "\${USER}" || true
+          fi
+
+          # Use sudo if current SSH session doesn't yet have docker group membership
+          DOCKER="docker"
+          if ! docker info >/dev/null 2>&1; then
+            DOCKER="sudo docker"
+          fi
+
           # Authenticate to ACR (uses VM Managed Identity if configured, otherwise ACR Admin credentials)
           if command -v az >/dev/null 2>&1 && az login --identity --allow-no-subscriptions >/dev/null 2>&1; then
             az acr login --name "${ACR_NAME}"
           else
-            printf '%s\n' "${ACR_PASSWORD}" | docker login "${ACR_LOGIN_SERVER}" --username "${ACR_USERNAME}" --password-stdin
+            printf '%s\n' "${ACR_PASSWORD}" | \${DOCKER} login "${ACR_LOGIN_SERVER}" --username "${ACR_USERNAME}" --password-stdin
           fi
 
           # Pull immutable commit-SHA-tagged images
-          docker compose -f docker-compose.prod.yml pull backend frontend
+          \${DOCKER} compose -f docker-compose.prod.yml pull backend frontend
 
           # Start/restart application containers (in-memory list storage; no DB migration needed yet)
-          docker compose -f docker-compose.prod.yml up -d --remove-orphans backend frontend nginx
+          \${DOCKER} compose -f docker-compose.prod.yml up -d --remove-orphans backend frontend nginx
 
           # Verify container health and application /health endpoint
           for i in \$(seq 1 30); do
             if curl -fsS http://127.0.0.1/health >/dev/null 2>&1; then
               echo "Application health check passed."
-              docker compose -f docker-compose.prod.yml ps
+              \${DOCKER} compose -f docker-compose.prod.yml ps
               exit 0
             fi
             sleep 2
           done
 
           echo "Application health check failed after deployment."
-          docker compose -f docker-compose.prod.yml ps
+          \${DOCKER} compose -f docker-compose.prod.yml ps
           exit 1
           EOF
 
