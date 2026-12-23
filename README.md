@@ -6,26 +6,34 @@ A clean, deployment-ready Todo application built with **React (Vite)**, **FastAP
 
 ---
 
-## 1. Architecture
+## 1. Architecture & Flows
 
-```text
-GitHub Repository (push to main)
-        │
-        ▼
-GitHub Actions (.github/workflows/deploy.yml)
-  ├─ 1. Test: Pytest (backend) + Vite build (frontend)
-  ├─ 2. Build & Push: Tag images with commit SHA → push to ACR
-  └─ 3. Deploy: SSH to Azure VM → generate .env → pull images
-                → docker compose -f docker-compose.prod.yml up -d
-        │
-        ▼
-Azure VM (Ubuntu 24.04)
-  └─ Docker Network (app_network)
-       └─ nginx (:80 public)
-            ├─ /        → frontend (:80 internal)
-            ├─ /api/*   → backend (:8000 internal)
-            ├─ /docs    → backend (:8000 internal)
-            └─ /health  → backend (:8000 internal)
+### A. Application Request Flow (Runtime on Azure VM)
+
+```mermaid
+flowchart LR
+    User["User Browser"] -->|"HTTP :80"| Nginx["Nginx Reverse Proxy"]
+    Nginx -->|"GET /"| Frontend["React Frontend (:80 internal)"]
+    Nginx -->|"GET/POST/PUT/PATCH/DELETE /api/*"| Backend["FastAPI Backend (:8000 internal)"]
+    Nginx -->|"GET /docs, /health"| Backend
+    Backend -->|"Read / Write"| Store["In-Memory Todo List (PostgreSQL-ready)"]
+```
+
+### B. CI/CD & Server Deployment Flow (GitHub Actions → Azure)
+
+```mermaid
+flowchart TD
+    Push["git push to main (or workflow_dispatch)"] --> Test["Job 1: Test & Coverage"]
+    Test -->|"pytest --cov-fail-under=95 & npm run build"| Gate{"Tests & >=95% Coverage Pass?"}
+    Gate -->|"No"| Fail["Stop Pipeline (Do Not Deploy)"]
+    Gate -->|"Yes"| Build["Job 2: Build & Push"]
+    Build -->|"docker build (commit SHA tag) & push"| ACR["Azure Container Registry (ACR)"]
+    ACR --> Deploy["Job 3: Deploy via SSH to Azure VM"]
+    Deploy --> DockerCheck["Ensure Docker & Compose Installed"]
+    DockerCheck --> EnvFile["Write /opt/azure-todo/.env (chmod 600)"]
+    EnvFile --> Pull["Login to ACR & Pull SHA-Tagged Images"]
+    Pull --> Up["docker compose -f docker-compose.prod.yml up -d"]
+    Up --> Health["Verify GET http://127.0.0.1/health"]
 ```
 
 > **Storage Note:** The backend currently uses an **in-memory Python `list`** in `backend/app/services/todo_service.py` for fast iteration. PostgreSQL (`db` service in Compose) and Alembic migrations (`backend/alembic/`) are included and ready whenever you want persistent database storage.
